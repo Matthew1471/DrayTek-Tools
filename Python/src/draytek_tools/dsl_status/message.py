@@ -36,23 +36,38 @@ class Message:
     """
 
     # The format string for the struct pack and unpack methods.
-    FORMAT_STRING = '!iiiiiiiiiiii19sx17sx25sx'
+    FORMAT_STRING = '!iiiiiiiiiiii19sx17sx15sx9sx'
 
     # An alternative format string for the struct pack and unpack methods.
     # This version allows the null bytes in strings to be manipulated.
     # This is useful when trying to create a buffer overflow.
-    FORMAT_STRING_UNSAFE = '!iiiiiiiiiiii20s18s26s'
+    FORMAT_STRING_UNSAFE = '!iiiiiiiiiiii20s18s16s10s'
 
-    class DslType(Enum):
+    class WanType(Enum):
         """
-        Enumeration for different types of Digital Subscriber Line (DSL) connections.
+        Enumeration for different types of Wide Area Network (WAN) connections.
 
         Attributes:
+            ETHERNET (int): Ethernet wired network link.
             ADSL (int): Asymmetric Digital Subscriber Line.
+            FIBER (int): Fiber optic line.
+            VIRTUAL_ETHERNET (int): Virtual Ethernet WAN link.
+            VIRTUAL_ADSL (int): Virtual Asymmetric Digital Subscriber Line.
             VDSL (int): Very-high-bit-rate Digital Subscriber Line.
+            WIRELESS (int): Wireless network link.
+            WIRELESS_5G (int): 5G wireless network link.
+            GFAST (int): G.fast (ITU-T G.9700/G.9701) copper line.
         """
+        ETHERNET = 0
         ADSL = 1
+        FIBER = 2
+        USB = 3
+        VIRTUAL_ETHERNET = 4
+        VIRTUAL_ADSL = 5
         VDSL = 6
+        WIRELESS = 7
+        WIRELESS_5G = 8
+        GFAST = 9
 
     @staticmethod
     def _truncate_string(string_bytes):
@@ -125,15 +140,16 @@ class Message:
             self.adsl_rx_cells = 0
             self.adsl_tx_crc_errors = 0
             self.adsl_rx_crc_errors = 0
-            self.dsl_type = 0
+            self.wan_type = 0
             self.timestamp = 0
             self.vdsl_snr_upload = 0
             self.vdsl_snr_download = 0
             self.adsl_loop_att = 0
             self.adsl_snr_margin = 0
             self.modem_firmware_version = bytearray(19)
-            self.running_mode = bytearray(17)
-            self.state = bytearray(25)
+            self.modem_running_mode = bytearray(17)
+            self.modem_running_state = bytearray(15)
+            self.padding = bytearray(9)
         # Has the user asked to initialise this object from a byte array?
         elif isinstance(payload, bytes):
             # We use struct to unpack the payload data bytes.
@@ -165,15 +181,16 @@ class Message:
             self.adsl_rx_cells,
             self.adsl_tx_crc_errors,
             self.adsl_rx_crc_errors,
-            self.dsl_type,
+            self.wan_type,
             self.timestamp,
             self.vdsl_snr_upload,
             self.vdsl_snr_download,
             self.adsl_loop_att,
             self.adsl_snr_margin,
             self.modem_firmware_version,
-            self.running_mode,
-            self.state,
+            self.modem_running_mode,
+            self.modem_running_state,
+            self.padding
         )
 
     def set_from_tuple(self, tuple_data, truncate_arrays = True):
@@ -199,19 +216,20 @@ class Message:
             'adsl_rx_cells',
             'adsl_tx_crc_errors',
             'adsl_rx_crc_errors',
-            'dsl_type',
+            'wan_type',
             'timestamp',
             'vdsl_snr_upload',
             'vdsl_snr_download',
             'adsl_loop_att',
             'adsl_snr_margin',
             'modem_firmware_version',
-            'running_mode',
-            'state',
+            'modem_running_mode',
+            'modem_running_state',
+            'padding'
         ]
 
         # Some tuple fields are null-terminated strings and may need to be handled separately.
-        string_fields = {'modem_firmware_version', 'running_mode', 'state'}
+        string_fields = {'modem_firmware_version', 'modem_running_mode', 'modem_running_state', 'padding'}
 
         # Set the Message attributes from the tuple fields.
         for index, attribute in enumerate(attributes):
@@ -240,13 +258,14 @@ class Message:
             f' ADSL RX Cells: {self.adsl_rx_cells}\n'
             f' ADSL TX CRC Errors: {self.adsl_tx_crc_errors}\n'
             f' ADSL RX CRC Errors: {self.adsl_rx_crc_errors}\n'
-            f' DSL Type: {Message.DslType(self.dsl_type).name}\n'
+            f' WAN Type: {Message.WanType(self.wan_type).name}\n'
             f' Timestamp: {self.timestamp}\n'
             f' VDSL SNR Upload: {self.vdsl_snr_upload}\n'
             f' VDSL SNR Download: {self.vdsl_snr_download}\n'
             f' ADSL Loop Attenuation: {self.adsl_loop_att}\n'
             f' ADSL SNR Margin: {self.adsl_snr_margin}\n'
             f' Modem Firmware Version: {bytes(self.modem_firmware_version)}\n'
-            f' Running Mode: {bytes(self.running_mode)}\n'
-            f' State: {bytes(self.state)}\n'
+            f' Modem Running Mode: {bytes(self.modem_running_mode)}\n'
+            f' Modem Running State: {bytes(self.modem_running_state)}\n'
+            f' Padding: {bytes(self.padding)}\n'
         )
