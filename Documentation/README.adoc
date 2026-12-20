@@ -115,7 +115,8 @@ As you can see some of the strings are now visible. The data is stored in the fo
 |ADSL SNR Margin       |Signed Integer|4
 |Modem Firmware Version|String        |20 (19 data + 1 null byte)
 |Running Mode          |String        |18 (17 data + 1 null byte)
-|State                 |String        |26 (25 data + 1 null byte)
+|State                 |String        |16 (15 data + 1 null byte)
+|Padding               |Bytes         |10
 |================================================================
 
 [TIP]
@@ -127,11 +128,11 @@ When unpacked into a tuple our sample data is:
 
 [source]
 ----
-(19978000, 73821000, 2925, 0, 1635149728, 1635149728, 6, 0, 3, 3, 1615007372, 8640001, b'12-3-2-3-0-5\x00\xff\xff\xff`2\xc8', b'17A\x00`\x94\x00\x00`\x93\xc5\xb0axg\xa0a', b'SHOWTIME\x00\x00avg\xa0\x00\x00-\xb4\x00\x00\x00\x07a\x99\x00')
+(19978000, 73821000, 2925, 0, 1635149728, 1635149728, 6, 0, 3, 3, 1615007372, 8640001, b'12-3-2-3-0-5\x00\xff\xff\xff`2\xc8', b'17A\x00`\x94\x00\x00`\x93\xc5\xb0axg\xa0a', b'SHOWTIME\x00\x00avg\xa0\x00', b'-\xb4\x00\x00\x00\x07a\x99\x00')
 ----
 [NOTE]
 ====
-Note the strings are null-terminated and the data after the null character is just uninitialised data from the device. Values which are not applicable (such as ADSL fields when the modem is running in VDSL mode) are also uninitalised.
+Note the strings are null-terminated and the data after the null character is just uninitialised data from the device. Values which are not applicable (such as ADSL fields when the modem is running in VDSL mode) are also uninitalised. The 10 byte padding field is to ensure alignment to a 16-byte (128-bit) AES block boundary.
 ====
 
 Which ultimately results in the following:
@@ -152,8 +153,9 @@ Which ultimately results in the following:
 |ADSL Loop Attenuation |1615007372
 |ADSL SNR Margin       |8640001
 |Modem Firmware Version|b'12-3-2-3-0-5'
-|Running Mode          |b'17A'
-|State                 |b'SHOWTIME'
+|Modem Running Mode    |b'17A'
+|Modem Running State   |b'SHOWTIME'
+|Padding               |b'-\xb4'
 |====================================================================
 
 [TIP]
