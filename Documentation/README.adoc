@@ -107,7 +107,7 @@ As you can see some of the strings are now visible. The data is stored in the fo
 |ADSL RX Cells                 |Signed Integer|4
 |ADSL TX CRC Errors            |Signed Integer|4
 |ADSL RX CRC Errors            |Signed Integer|4
-|DSL Type                      |Signed Integer|4
+|WAN Type                      |Signed Integer|4
 |Timestamp                     |Signed Integer|4
 |VDSL SNR Upload               |Signed Integer|4
 |VDSL SNR Download             |Signed Integer|4
@@ -146,7 +146,7 @@ Which ultimately results in the following:
 |ADSL RX Cells                 |0
 |ADSL TX CRC Errors            |1635149728
 |ADSL RX CRC Errors            |1635149728
-|DSL Type                      |VDSL (1 = ADSL, 6 = VDSL)
+|WAN Type                      |VDSL (1 = ADSL, 6 = VDSL)
 |Timestamp                     |0
 |VDSL SNR Upload               |3
 |VDSL SNR Download             |3
