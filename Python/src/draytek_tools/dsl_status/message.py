@@ -264,7 +264,7 @@ class Message:
             f' VDSL SNR Download: {self.vdsl_snr_download}\n'
             f' ADSL Loop Attenuation: {self.adsl_loop_att}\n'
             f' ADSL SNR Margin: {self.adsl_snr_margin}\n'
-            f' Modem Running Firmware Version: {bytes(self.modem_firmware_version)}\n'
+            f' Modem Running Firmware Version: {bytes(self.modem_running_firmware_version)}\n'
             f' Modem Running Mode: {bytes(self.modem_running_mode)}\n'
             f' Modem Running State: {bytes(self.modem_running_state)}\n'
             f' Padding: {bytes(self.padding)}\n'
