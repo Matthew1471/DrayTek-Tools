@@ -114,8 +114,8 @@ As you can see some of the strings are now visible. The data is stored in the fo
 |ADSL Loop Attenuation |Signed Integer|4
 |ADSL SNR Margin       |Signed Integer|4
 |Modem Firmware Version|String        |20 (19 data + 1 null byte)
-|Running Mode          |String        |18 (17 data + 1 null byte)
-|State                 |String        |16 (15 data + 1 null byte)
+|Modem Running Mode    |String        |18 (17 data + 1 null byte)
+|Modem Running State   |String        |16 (15 data + 1 null byte)
 |Padding               |Bytes         |10
 |================================================================
 
