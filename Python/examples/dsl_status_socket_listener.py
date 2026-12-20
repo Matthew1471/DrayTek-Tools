@@ -55,8 +55,8 @@ def receive_data(mac_address):
         # Maximum number of bytes to receive.
         max_receive_bytes = 116
 
-        # Obtain a list of valid DSL type values.
-        dsl_type_values = [dsl_type.value for dsl_type in dsl_status.Message.DslType]
+        # Obtain a list of valid WAN type values.
+        wan_type_values = [wan_type.value for wan_type in dsl_status.Message.WanType]
 
         # Keep listening for messages until the program is exited.
         while True:
@@ -87,7 +87,7 @@ def receive_data(mac_address):
             # print(' ->\n')
 
             # Check the DSL type is valid.
-            if decrypted_payload[27] not in dsl_type_values:
+            if decrypted_payload[27] not in wan_type_values:
                 # Notify the user the decrypted payload failed validation.
                 print(' * Message failed DSL Type validation, check decryption key.\n')
 

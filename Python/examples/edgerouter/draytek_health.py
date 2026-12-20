@@ -95,7 +95,7 @@ try:
             # Return a DSL Status success out of caution.
             sys.exit(0)
 
-        # Check the DSL type is valid.
+        # Check the WAN type is valid.
         if stdout[27] not in [b'\x01', b'\x06']:
             # Wait for another message as this is not a valid DSL Status message.
             continue
@@ -103,7 +103,7 @@ try:
         # Only obtain the status (this script needs to be performant)
         # PyLint: Not a constant; false positive.
         # pylint: disable=invalid-name
-        decrypted_status = str(stdout[86:112].split(b'\0', 1)[0])
+        decrypted_status = str(stdout[86:102].split(b'\0', 1)[0])
 
         # Check the DSL status.
         if decrypted_status == 'SHOWTIME':
