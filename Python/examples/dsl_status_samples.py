@@ -101,7 +101,7 @@ def show_generated_example():
 
     # Make a new DSL Status message.
     message = dsl_status.Message()
-    message.modem_firmware_version = 'LOL!'.encode()
+    message.modem_running_firmware_version = 'LOL!'.encode()
     message.wan_type = dsl_status.Message.WanType.VDSL.value
 
     # Output the generated DSL Status message to the console.
