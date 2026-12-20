@@ -99,7 +99,7 @@ As you can see some of the strings are now visible. The data is stored in the fo
 
 .DSL Status Message Structure
 [options="header,autowidth"]
-|=======================================================================
+|========================================================================
 |Name                          |Type          |Length (bytes)
 |DSL Upload Speed              |Signed Integer|4
 |DSL Download Speed            |Signed Integer|4
