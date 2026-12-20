@@ -146,7 +146,7 @@ class Message:
             self.vdsl_snr_download = 0
             self.adsl_loop_att = 0
             self.adsl_snr_margin = 0
-            self.modem_firmware_version = bytearray(19)
+            self.modem_running_firmware_version = bytearray(19)
             self.modem_running_mode = bytearray(17)
             self.modem_running_state = bytearray(15)
             self.padding = bytearray(9)
@@ -187,7 +187,7 @@ class Message:
             self.vdsl_snr_download,
             self.adsl_loop_att,
             self.adsl_snr_margin,
-            self.modem_firmware_version,
+            self.modem_running_firmware_version,
             self.modem_running_mode,
             self.modem_running_state,
             self.padding
@@ -222,14 +222,14 @@ class Message:
             'vdsl_snr_download',
             'adsl_loop_att',
             'adsl_snr_margin',
-            'modem_firmware_version',
+            'modem_running_firmware_version',
             'modem_running_mode',
             'modem_running_state',
             'padding'
         ]
 
         # Some tuple fields are null-terminated strings and may need to be handled separately.
-        string_fields = {'modem_firmware_version', 'modem_running_mode', 'modem_running_state', 'padding'}
+        string_fields = {'modem_running_firmware_version', 'modem_running_mode', 'modem_running_state', 'padding'}
 
         # Set the Message attributes from the tuple fields.
         for index, attribute in enumerate(attributes):
@@ -264,7 +264,7 @@ class Message:
             f' VDSL SNR Download: {self.vdsl_snr_download}\n'
             f' ADSL Loop Attenuation: {self.adsl_loop_att}\n'
             f' ADSL SNR Margin: {self.adsl_snr_margin}\n'
-            f' Modem Firmware Version: {bytes(self.modem_firmware_version)}\n'
+            f' Modem Running Firmware Version: {bytes(self.modem_firmware_version)}\n'
             f' Modem Running Mode: {bytes(self.modem_running_mode)}\n'
             f' Modem Running State: {bytes(self.modem_running_state)}\n'
             f' Padding: {bytes(self.padding)}\n'
