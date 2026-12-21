@@ -28,7 +28,7 @@
 #include <stdint.h>        // uint8_t, uint32_t, and int32_t.
 #include <stdio.h>         // printf() and fprintf() functions.
 #include <stdlib.h>        // exit() function.
-#include <string.h>        // memset() and strerror() functions.
+#include <string.h>        // memset(), memcmp() and memcpy() functions.
 #include <sys/socket.h>    // socket() function.
 #include <sys/types.h>     // System call data types.
 #include <unistd.h>        // close() function.
@@ -97,7 +97,7 @@ static void print_debug_info(const struct ether_addr *mac_address, const uint8_t
 
     printf("Key/IV: %s\n", (const char *)key);
     for (uint8_t count = 0; count < key_length; count++) {
-        printf(" Key #%d = %c = %02X\n", count, key[count], key[count]);
+        printf(" Key #%u = %c = 0x%02X\n", count, key[count] ? key[count] : '.', key[count]);
     }
 }
 
@@ -328,9 +328,14 @@ static void receive_data(const char *mac_address_string) {
 
         // Notify user a message has been received.
         printf(
-            "Received UDP Datagram from %s of correct size; using MAC Address %s to decrypt contents:\n",
+            "Received UDP Datagram from %s of correct size; using MAC Address %02X:%02X:%02X:%02X:%02X:%02X to decrypt contents:\n",
             client_ip,
-            ether_ntoa(&mac_address)
+            mac_address.ether_addr_octet[0],
+            mac_address.ether_addr_octet[1],
+            mac_address.ether_addr_octet[2],
+            mac_address.ether_addr_octet[3],
+            mac_address.ether_addr_octet[4],
+            mac_address.ether_addr_octet[5]
         );
 
         // Perform the decryption.
