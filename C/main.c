@@ -36,7 +36,7 @@
 #include "lib/tiny-AES-c/aes.h" // AES decryption functions.
 
 #ifndef DEBUG
-#define DEBUG 0               // Whether to print debugging information.
+#define DEBUG 0            // Whether to print debugging information.
 #endif
 
 #define DSL_STATUS_LENGTH 116 // The length of a DSL Status message in bytes.
@@ -86,7 +86,7 @@ _Static_assert(sizeof(struct DslStatus) == DSL_STATUS_LENGTH, "DslStatus struct 
 #endif
 
 // Function to optionally output the MAC address and decryption key.
-static void print_debug_info(const struct ether_addr *mac_address, const uint8_t *key, uint8_t key_length) {
+static void print_debug_info(const struct ether_addr *mac_address, const uint8_t *key, size_t key_length) {
     printf("\nMAC Address: %02X%02X%02X%02X%02X%02X\n",
         mac_address->ether_addr_octet[0],
         mac_address->ether_addr_octet[1],
@@ -96,8 +96,8 @@ static void print_debug_info(const struct ether_addr *mac_address, const uint8_t
         mac_address->ether_addr_octet[5]);
 
     printf("Key/IV: %s\n", (const char *)key);
-    for (uint8_t count = 0; count < key_length; count++) {
-        printf(" Key #%u = %c = 0x%02X\n", count, key[count] ? key[count] : '.', key[count]);
+    for (size_t count = 0; count < key_length; count++) {
+        printf(" Key #%zu = %c = 0x%02X\n", count, key[count] ? key[count] : '.', key[count]);
     }
 }
 
@@ -203,8 +203,8 @@ static int decrypt_dsl_status(const struct ether_addr *mac_address, const uint8_
     memset(key, 0x0, sizeof(key));
 
     // Get the uppercase hexadecimal characters of the digest (10 characters).
-    int current_digest_byte = 0;
-    for (uint8_t current_key_position = 0; current_key_position < 10; current_key_position += 2) {
+    size_t current_digest_byte = 0;
+    for (size_t current_key_position = 0; current_key_position < 10; current_key_position += 2) {
         // Fill 2 positions of the key with the 2 hex characters from a single digest byte.
         // We will do this for only 10 bytes in the key, the 6 (+ terminator) remaining bytes remain null.
         snprintf((char *)&key[current_key_position], sizeof(key) - current_key_position, "%02X", message_digest[current_digest_byte]);
