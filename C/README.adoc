@@ -41,7 +41,34 @@ This is a modified and adapted version from https://gist.github.com/sgarwood/c60
 
 This can be compiled on Linux with the following command:
 
-`gcc -Ilib/tiny-AES-c -Wall -Wextra -pedantic -Werror -s -o dsl_status lib/tiny-AES-c/aes.c main.c -lcrypto`
+`gcc -O2 -Ilib/tiny-AES-c -Wall -Wextra -pedantic -s -o dsl_status lib/tiny-AES-c/aes.c main.c -lcrypto`
+
+or
+
+`gcc -O2 \
+  -DDEBUG=1 -D_FORTIFY_SOURCE=3 -Ilib/tiny-AES-c \
+  -Wall -Wextra -pedantic -Werror \
+  -fanalyzer \
+  -Waggregate-return -Walloc-zero -Warray-bounds=2 -Wattribute-alias=2 \
+  -Wbad-function-cast -Wbidi-chars=any -Wcalloc-transposed-args -Wcast-align=strict \
+  -Wcast-qual -Wconversion -Wdangling-pointer=2 -Wdate-time -Wdisabled-optimization \
+  -Wdouble-promotion -Wduplicated-branches -Wduplicated-cond \
+  -Wflex-array-member-not-at-end -Wfloat-equal -Wformat=2 -Wformat-overflow=2 \
+  -Wformat-signedness -Wformat-truncation=2 -Wimplicit-fallthrough=5 -Winline \
+  -Wjump-misses-init -Wlogical-op -Wmissing-declarations -Wmissing-prototypes \
+  -Wnested-externs -Wnull-dereference -Wold-style-definition -Wpacked -Wpadded \
+  -Wpointer-arith -Wredundant-decls -Wshadow -Wshift-overflow=2 -Wsign-conversion \
+  -Wstack-usage=4096 -Wstrict-aliasing=3 -Wstrict-overflow=5 -Wstrict-prototypes \
+  -Wstringop-overflow=4 -Wstringop-truncation -Wsuggest-attribute=cold \
+  -Wsuggest-attribute=const -Wsuggest-attribute=format -Wsuggest-attribute=malloc \
+  -Wsuggest-attribute=noreturn -Wsuggest-attribute=pure -Wswitch-default \
+  -Wswitch-enum -Wtrampolines -Wundef -Wunsuffixed-float-constants \
+  -Wuse-after-free=3 -Wvla -Wwrite-strings \
+  -fcf-protection=full -fno-delete-null-pointer-checks -fno-strict-overflow \
+  -fPIE -fstack-clash-protection -fstack-protector-strong -fstrict-flex-arrays=3 \
+  -ftrivial-auto-var-init=zero -fzero-call-used-regs=used-gpr \
+  -pie -Wl,-z,noexecstack -Wl,-z,now -Wl,-z,relro -s \
+  -o dsl_status lib/tiny-AES-c/aes.c main.c -lcrypto`
 
 and with `./dsl_status` to run (you may have to `chmod +x dsl_status`)
 
