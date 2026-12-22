@@ -4,8 +4,9 @@ Thumbs.db
 # Visual Studio metadata.
 /Python/.vs/
 
-# Built releases (from python -m build)
+# Built releases (from python -m build or gcc)
 /Python/dist/
+/C/dsl_status
 
 # Python pre-compiled cache.
 /Python/**/__pycache__/
