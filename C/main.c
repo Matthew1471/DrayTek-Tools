@@ -30,7 +30,7 @@
 #include <stdbool.h>       // bool, true, and false.
 #include <stdint.h>        // uint8_t, uint32_t, and int32_t.
 #include <stdio.h>         // fprintf(), snprintf(), perror() and printf() functions.
-#include <stdlib.h>        // exit() function and EXIT_SUCCESS and EXIT_FAILURE macros.
+#include <stdlib.h>        // EXIT_SUCCESS and EXIT_FAILURE macros.
 #include <string.h>        // memcmp() and memcpy() functions.
 #include <sys/socket.h>    // bind(), recvfrom(), setsockopt() and socket() functions.
 #include <sys/types.h>     // System call data types.
@@ -103,6 +103,7 @@ static void print_debug_info(const struct ether_addr *mac_address, const uint8_t
     }
 }
 
+// Converts a WanType enum value into a human-readable string.
 static const char *wan_type_to_string(enum WanType wan_type) {
     static const char *const names[] = {
         [ETHERNET]         = "Ethernet",
@@ -124,6 +125,7 @@ static const char *wan_type_to_string(enum WanType wan_type) {
     return "Unknown";
 }
 
+// Outputs the parsed DSL Status fields to stdout.
 static void print_dsl_status(enum WanType wan_type, const struct DslStatus *dsl_status) {
     printf("\n");
     if (DEBUG) {
@@ -178,7 +180,7 @@ static void print_dsl_status(enum WanType wan_type, const struct DslStatus *dsl_
 
     printf("\n");
 
-    // Flush buffers
+    // Flush buffers.
     fflush(stdout);
 }
 
@@ -270,6 +272,7 @@ _Static_assert((DSL_STATUS_LENGTH - sizeof(protocol_signature)) % 16 == 0, "Encr
     return 0;
 }
 
+// Signal handler that flags the receive loop to terminate cleanly.
 static void handle_signal(int sig) {
     // This line does nothing but prevents the unused parameter warning.
     (void)sig;
@@ -278,19 +281,20 @@ static void handle_signal(int sig) {
     should_stop = 1;
 }
 
-static void receive_data(const char *mac_address_string) {
+// Listens for UDP DSL Status broadcasts, decrypts them, and prints the results.
+static int receive_data(const char *mac_address_string) {
     // Get the MAC address string in bytes.
     struct ether_addr mac_address;
     if (ether_aton_r(mac_address_string, &mac_address) == NULL) {
         fprintf(stderr, "Error: Invalid MAC address format.\n");
-        exit(EXIT_FAILURE);
+        return EXIT_FAILURE;
     }
 
     // Create an IPv4 datagram socket using UDP.
     int socket_fd;
     if ((socket_fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)) < 0) {
         perror("socket() failed");
-        exit(EXIT_FAILURE);
+        return EXIT_FAILURE;
     }
 
     // Permit multiple receiver threads listening.
@@ -298,7 +302,7 @@ static void receive_data(const char *mac_address_string) {
     if (setsockopt(socket_fd, SOL_SOCKET, SO_REUSEADDR, &reuse_addr, sizeof(reuse_addr)) < 0) {
         perror("setsockopt() failed");
         close(socket_fd);
-        exit(EXIT_FAILURE);
+        return EXIT_FAILURE;
     }
 
     // Construct bind structure.
@@ -311,7 +315,7 @@ static void receive_data(const char *mac_address_string) {
     if (bind(socket_fd, (struct sockaddr *)&broadcast_address, sizeof(broadcast_address)) < 0) {
         perror("bind() failed");
         close(socket_fd);
-        exit(EXIT_FAILURE);
+        return EXIT_FAILURE;
     }
 
     // Register the signal handler without SA_RESTART so recvfrom() exits immediately on Ctrl+C / SIGTERM.
@@ -323,7 +327,7 @@ static void receive_data(const char *mac_address_string) {
     if (sigaction(SIGINT, &signal_action, NULL) < 0 || sigaction(SIGTERM, &signal_action, NULL) < 0) {
         perror("sigaction() failed");
         close(socket_fd);
-        exit(EXIT_FAILURE);
+        return EXIT_FAILURE;
     }
 
     // Now listening for messages until the program is exited.
@@ -406,6 +410,9 @@ static void receive_data(const char *mac_address_string) {
 
     // Ensure the socket is closed properly.
     close(socket_fd);
+
+    // Return success.
+    return EXIT_SUCCESS;
 }
 
 int main(int argc, char *argv[]) {
@@ -417,10 +424,12 @@ int main(int argc, char *argv[]) {
     }
 
     // Start listening for data.
-    receive_data(argv[1]);
+    int result = receive_data(argv[1]);
 
-    // Notify the user that the program has completed successfully.
-    printf("\nThe program completed successfully.\n");
+    // Notify the user if the program completed cleanly.
+    if (result == EXIT_SUCCESS) {
+        printf("\nThe program completed successfully.\n");
+    }
 
-    return EXIT_SUCCESS;
+    return result;
 }
