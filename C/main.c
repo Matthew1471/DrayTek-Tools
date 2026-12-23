@@ -203,12 +203,13 @@ static int decrypt_dsl_status(const struct ether_addr *mac_address, const uint8_
     // Create a 17 byte array (including null terminator) and set all positions to null (we will populate only 10 bytes).
     uint8_t key[16 + 1] = {0};
 
-    // Get the uppercase hexadecimal characters of the digest (10 characters).
-    for (size_t byte_index = 0; byte_index < 5; byte_index++) {
-        // Fill 2 positions of the key with the 2 hex characters from a single digest byte.
-        // We will do this for only 10 bytes in the key, the 6 (+ terminator) remaining bytes remain null.
-        snprintf((char *)&key[byte_index * 2], sizeof(key) - (byte_index * 2), "%02X", message_digest[byte_index]);
-    }
+    // Get the first 10 uppercase hexadecimal characters of the digest.
+    snprintf((char *)key, sizeof(key), "%02X%02X%02X%02X%02X",
+        message_digest[0],
+        message_digest[1],
+        message_digest[2],
+        message_digest[3],
+        message_digest[4]);
 
     // Debugging.
     if (DEBUG) {
