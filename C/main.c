@@ -243,10 +243,10 @@ _Static_assert((DSL_STATUS_LENGTH - sizeof(signature_bytes)) % 16 == 0, "Encrypt
 
     bool decrypt_success =
              init_success &&
-             
+
              // Disable PKCS#7 padding
              (EVP_CIPHER_CTX_set_padding(cipher, 0) == 1) &&
-             
+
              // Decrypt the payload (skipping the first 4 signature bytes).
              (EVP_DecryptUpdate(cipher, decrypted_body, &decrypted_length, encrypted_body, encrypted_body_length) == 1) &&
              (EVP_DecryptFinal_ex(cipher, decrypted_body + decrypted_length, &final_length) == 1);
