@@ -238,7 +238,7 @@ _Static_assert((DSL_STATUS_LENGTH - sizeof(signature_bytes)) % 16 == 0, "Encrypt
     int encrypted_body_length = DSL_STATUS_LENGTH - (int)sizeof(signature_bytes);
 
     // Initialise the AES decrypter (the iv/key has to be 16 bytes for AES128).
-#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+#if defined(OPENSSL_VERSION_PREREQ) && OPENSSL_VERSION_PREREQ(3, 0)
     bool init_success = (EVP_DecryptInit_ex2(cipher, EVP_aes_128_cbc(), key, key, NULL) == 1);
 #else
     bool init_success = (EVP_DecryptInit_ex(cipher, EVP_aes_128_cbc(), NULL, key, key) == 1);
