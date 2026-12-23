@@ -17,6 +17,8 @@
 
 // Adapted from https://gist.github.com/sgarwood/c60883ad2921893d1e9def4bd22b0728
 
+#define _DEFAULT_SOURCE    // Enable POSIX and BSD APIs (sigaction, ether_aton_r) in strict ISO C mode.
+
 #include <arpa/inet.h>     // inet_* functions (includes netinet/in.h).
 #include <assert.h>        // assert() function.
 #include <errno.h>         // Standard error number types.
