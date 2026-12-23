@@ -1,24 +1,24 @@
 CC       ?= gcc
 TARGET   := dsl_status
-SRCS     := lib/tiny-AES-c/aes.c main.c
-INCLUDES := -Ilib/tiny-AES-c
+SRCS     := main.c
 LDLIBS   := -lcrypto
 DEBUG    ?= 0
 
 # Portable baseline flags (compatible with GCC and Clang across distros)
-BASE_CFLAGS := -O2 -Wall -Wextra -pedantic $(INCLUDES) -DDEBUG=$(DEBUG)
+BASE_CFLAGS := -O2 -Wall -Wextra -pedantic -DDEBUG=$(DEBUG)
 BASE_LDFLAGS := -s
 
 # Maximum static warnings + analyzer + ELF hardening (GCC 13+)
-STRICT_CFLAGS := -O2 -DDEBUG=$(DEBUG) -D_FORTIFY_SOURCE=3 $(INCLUDES) \
+STRICT_CFLAGS := -O2 -DDEBUG=$(DEBUG) -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 \
 	-Wall -Wextra -pedantic -Werror \
-	-fanalyzer \
-	-Waggregate-return -Walloc-zero -Warray-bounds=2 -Wattribute-alias=2 \
-	-Wbad-function-cast -Wbidi-chars=any -Wcalloc-transposed-args -Wcast-align=strict \
-	-Wcast-qual -Wconversion -Wdangling-pointer=2 -Wdate-time -Wdisabled-optimization \
-	-Wdouble-promotion -Wduplicated-branches -Wduplicated-cond \
-	-Wflex-array-member-not-at-end -Wfloat-equal -Wformat=2 -Wformat-overflow=2 \
-	-Wformat-signedness -Wformat-truncation=2 -Wimplicit-fallthrough=5 -Winline \
+	-fanalyzer -Wanalyzer-too-complex \
+	-Waggregate-return -Walloc-zero -Warith-conversion \
+	-Warray-bounds=2 -Wattribute-alias=2 -Wbad-function-cast -Wbidi-chars=any \
+	-Wcalloc-transposed-args -Wcast-align=strict -Wcast-qual -Wconversion \
+	-Wdangling-pointer=2 -Wdate-time -Wdisabled-optimization -Wdouble-promotion \
+	-Wduplicated-branches -Wduplicated-cond -Wflex-array-member-not-at-end \
+	-Wfloat-equal -Wformat=2 -Wformat-overflow=2 -Wformat-signedness \
+	-Wformat-truncation=2 -Wimplicit-fallthrough=5 -Winline \
 	-Wjump-misses-init -Wlogical-op -Wmissing-declarations -Wmissing-prototypes \
 	-Wnested-externs -Wnull-dereference -Wold-style-definition -Wpacked -Wpadded \
 	-Wpointer-arith -Wredundant-decls -Wshadow -Wshift-overflow=2 -Wsign-conversion \
@@ -32,12 +32,13 @@ STRICT_CFLAGS := -O2 -DDEBUG=$(DEBUG) -D_FORTIFY_SOURCE=3 $(INCLUDES) \
 	-fPIE -fstack-clash-protection -fstack-protector-strong -fstrict-flex-arrays=3 \
 	-ftrivial-auto-var-init=zero -fzero-call-used-regs=used-gpr
 
-STRICT_LDFLAGS := -pie -Wl,-z,noexecstack -Wl,-z,now -Wl,-z,relro -s
+STRICT_LDFLAGS := -pie -Wl,-z,noexecstack -Wl,-z,now -Wl,-z,relro -Wl,-z,separate-code -s
 
 # Runtime Address + Undefined Behavior Sanitizers (for packet fuzzing/testing)
-SAN_CFLAGS := -O1 -g -DDEBUG=1 $(INCLUDES) \
-	-Wall -Wextra -pedantic -Werror -fanalyzer \
-	-fsanitize=address,undefined,bounds-strict -fno-omit-frame-pointer
+SAN_CFLAGS := -O1 -g -DDEBUG=1 \
+	-Wall -Wextra -pedantic -Werror -fanalyzer -Wanalyzer-too-complex \
+	-fsanitize=address,undefined,bounds-strict -fsanitize-address-use-after-scope \
+	-fno-omit-frame-pointer
 
 .PHONY: all debug strict sanitize clean
 

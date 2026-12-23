@@ -23,22 +23,22 @@
 #include <net/ethernet.h>  // Ethernet definitions and structures.
 #include <netinet/ether.h> // ether_* functions (includes net/ethernet.h).
 #include <netinet/in.h>    // sockaddr_in type (includes sys/socket.h).
-#include <openssl/evp.h>   // EVP_Digest() function ("apt-get install libssl-dev" if missing).
+#include <openssl/evp.h>   // EVP_Digest() and AES-128-CBC functions ("apt-get install libssl-dev" if missing).
 #include <signal.h>        // signal() function (includes unistd.h).
+#include <stdbool.h>       // bool, true, and false.
 #include <stdint.h>        // uint8_t, uint32_t, and int32_t.
 #include <stdio.h>         // printf() and fprintf() functions.
 #include <stdlib.h>        // exit() function.
-#include <string.h>        // memset(), memcmp() and memcpy() functions.
+#include <string.h>        // memcmp() and memcpy() functions.
 #include <sys/socket.h>    // socket() function.
 #include <sys/types.h>     // System call data types.
 #include <unistd.h>        // close() function.
-
-#include "lib/tiny-AES-c/aes.h" // AES decryption functions.
 
 #ifndef DEBUG
 #define DEBUG 0            // Whether to print debugging information.
 #endif
 
+#define BPS_PER_MBPS 1000000  // Number of bits per second in a megabit per second.
 #define DSL_STATUS_LENGTH 116 // The length of a DSL Status message in bytes.
 
 // Used to signal when the program should exit.
@@ -96,8 +96,8 @@ static void print_debug_info(const struct ether_addr *mac_address, const uint8_t
         mac_address->ether_addr_octet[5]);
 
     printf("Key/IV: %s\n", (const char *)key);
-    for (size_t count = 0; count < key_length; count++) {
-        printf(" Key #%zu = %c = 0x%02X\n", count, key[count] ? key[count] : '.', key[count]);
+    for (size_t byte_index = 0; byte_index < key_length; byte_index++) {
+        printf(" Key #%zu = %c = 0x%02X\n", byte_index, key[byte_index] ? key[byte_index] : '.', key[byte_index]);
     }
 }
 
@@ -134,10 +134,10 @@ static void print_dsl_status(enum WanType wan_type, const struct DslStatus *dsl_
     }
 
     int32_t dsl_upload_speed = (int32_t)ntohl(dsl_status_data->dsl_upload_speed);
-    printf(" DSL Upload Speed: %d bps (%d Mbps)\n", dsl_upload_speed, dsl_upload_speed / 1000000);
+    printf(" DSL Upload Speed: %d bps (%d Mbps)\n", dsl_upload_speed, dsl_upload_speed / BPS_PER_MBPS);
 
     int32_t dsl_download_speed = (int32_t)ntohl(dsl_status_data->dsl_download_speed);
-    printf(" DSL Download Speed: %d bps (%d Mbps)\n", dsl_download_speed, dsl_download_speed / 1000000);
+    printf(" DSL Download Speed: %d bps (%d Mbps)\n", dsl_download_speed, dsl_download_speed / BPS_PER_MBPS);
 
     if (DEBUG || wan_type == ADSL) {
         printf(" ADSL TX Cells: %d\n", (int32_t)ntohl(dsl_status_data->adsl_tx_cells));
@@ -162,14 +162,14 @@ static void print_dsl_status(enum WanType wan_type, const struct DslStatus *dsl_
         printf(" ADSL SNR Margin: %d\n", (int32_t)ntohl(dsl_status_data->adsl_snr_margin));
     }
 
-    printf(" Modem Running Firmware Version: %.*s\n", 20, dsl_status_data->modem_running_firmware_version);
-    printf(" Modem Running Mode: %.*s\n", 18, dsl_status_data->modem_running_mode);
-    printf(" Modem Running State: %.*s\n", 16, dsl_status_data->modem_running_state);
+    printf(" Modem Running Firmware Version: %.*s\n", (int)sizeof(dsl_status_data->modem_running_firmware_version), dsl_status_data->modem_running_firmware_version);
+    printf(" Modem Running Mode: %.*s\n", (int)sizeof(dsl_status_data->modem_running_mode), dsl_status_data->modem_running_mode);
+    printf(" Modem Running State: %.*s\n", (int)sizeof(dsl_status_data->modem_running_state), dsl_status_data->modem_running_state);
 
     if (DEBUG) {
         printf(" Padding: ");
-        for (size_t current_padding_position = 0; current_padding_position < sizeof(dsl_status_data->padding); current_padding_position++) {
-            printf("%s0x%02X", current_padding_position > 0 ? ", " : "", dsl_status_data->padding[current_padding_position]);
+        for (size_t byte_index = 0; byte_index < sizeof(dsl_status_data->padding); byte_index++) {
+            printf("%s0x%02X", byte_index > 0 ? ", " : "", dsl_status_data->padding[byte_index]);
         }
         printf("\n");
     }
@@ -186,7 +186,7 @@ static int decrypt_dsl_status(const struct ether_addr *mac_address, const uint8_
     const uint8_t signature_bytes[4] = {0x20, 0x52, 0x05, 0x20};
 
     // Check the payload is a DSL Status message.
-    if (memcmp(encrypted_buffer, signature_bytes, 4) != 0) {
+    if (memcmp(encrypted_buffer, signature_bytes, sizeof(signature_bytes)) != 0) {
         fprintf(stderr, "Error: Incorrect protocol signature bytes.\n");
         return -EPROTO;
     }
@@ -199,16 +199,13 @@ static int decrypt_dsl_status(const struct ether_addr *mac_address, const uint8_
     }
 
     // Create a 17 byte array (including null terminator) and set all positions to null (we will populate only 10 bytes).
-    uint8_t key[17];
-    memset(key, 0x0, sizeof(key));
+    uint8_t key[16 + 1] = {0};
 
     // Get the uppercase hexadecimal characters of the digest (10 characters).
-    size_t current_digest_byte = 0;
-    for (size_t current_key_position = 0; current_key_position < 10; current_key_position += 2) {
+    for (size_t byte_index = 0; byte_index < 5; byte_index++) {
         // Fill 2 positions of the key with the 2 hex characters from a single digest byte.
         // We will do this for only 10 bytes in the key, the 6 (+ terminator) remaining bytes remain null.
-        snprintf((char *)&key[current_key_position], sizeof(key) - current_key_position, "%02X", message_digest[current_digest_byte]);
-        current_digest_byte++;
+        snprintf((char *)&key[byte_index * 2], sizeof(key) - (byte_index * 2), "%02X", message_digest[byte_index]);
     }
 
     // Debugging.
@@ -216,15 +213,52 @@ static int decrypt_dsl_status(const struct ether_addr *mac_address, const uint8_
         print_debug_info(mac_address, key, sizeof(key) - 1);
     }
 
-    // Copy the encrypted_buffer to the dsl_status prior to decryption.
-    memcpy(dsl_status, encrypted_buffer, DSL_STATUS_LENGTH);
+    // Copy the signature_bytes to the dsl_status prior to decryption.
+    memcpy(dsl_status, encrypted_buffer, sizeof(signature_bytes));
+
+    // Allocate an OpenSSL cipher context for AES-128-CBC decryption.
+    EVP_CIPHER_CTX *cipher = EVP_CIPHER_CTX_new();
+    if (!cipher) {
+        fprintf(stderr, "Error: Cipher allocation failed.\n");
+        return -ENOMEM;
+    }
+
+// Compile time check that DSL_STATUS_LENGTH without the signature_bytes is a multiple of 16-bytes for AES block size.
+#if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
+_Static_assert((DSL_STATUS_LENGTH - sizeof(signature_bytes)) % 16 == 0, "Encrypted payload must be a multiple of the 16-byte AES block size");
+#endif
+
+    // Track bytes written during decryption and point past the 4-byte unencrypted protocol signature.
+    int decrypted_length = 0, final_length = 0;
+    const uint8_t *encrypted_body = encrypted_buffer + sizeof(signature_bytes);
+    uint8_t *decrypted_body = (uint8_t *)dsl_status + sizeof(signature_bytes);
+    int encrypted_body_length = DSL_STATUS_LENGTH - (int)sizeof(signature_bytes);
 
     // Initialise the AES decrypter (the iv/key has to be 16 bytes for AES128).
-    struct AES_ctx aes_ctx;
-    AES_init_ctx_iv(&aes_ctx, key, key);
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+    bool init_success = (EVP_DecryptInit_ex2(cipher, EVP_aes_128_cbc(), key, key, NULL) == 1);
+#else
+    bool init_success = (EVP_DecryptInit_ex(cipher, EVP_aes_128_cbc(), NULL, key, key) == 1);
+#endif
 
-    // Decrypt the payload (skipping the first 4 signature bytes).
-    AES_CBC_decrypt_buffer(&aes_ctx, ((uint8_t *)dsl_status) + sizeof(signature_bytes), DSL_STATUS_LENGTH - sizeof(signature_bytes));
+    bool decrypt_success =
+             init_success &&
+             
+             // Disable PKCS#7 padding
+             (EVP_CIPHER_CTX_set_padding(cipher, 0) == 1) &&
+             
+             // Decrypt the payload (skipping the first 4 signature bytes).
+             (EVP_DecryptUpdate(cipher, decrypted_body, &decrypted_length, encrypted_body, encrypted_body_length) == 1) &&
+             (EVP_DecryptFinal_ex(cipher, decrypted_body + decrypted_length, &final_length) == 1);
+
+    // Free the OpenSSL cipher context before checking the decryption result.
+    EVP_CIPHER_CTX_free(cipher);
+
+    // Check whether any stage of the AES-128-CBC decryption failed.
+    if (!decrypt_success) {
+        fprintf(stderr, "Error: AES-128-CBC decryption failed.\n");
+        return -EIO;
+    }
 
     // Return success.
     return 0;
@@ -262,8 +296,7 @@ static void receive_data(const char *mac_address_string) {
     }
 
     // Construct bind structure.
-    struct sockaddr_in broadcast_address;
-    memset(&broadcast_address, 0, sizeof(broadcast_address)); // Zero out structure.
+    struct sockaddr_in broadcast_address = {0};
     broadcast_address.sin_family = AF_INET;                   // Internet address family.
     broadcast_address.sin_addr.s_addr = htonl(INADDR_ANY);    // Any incoming interface.
     broadcast_address.sin_port = htons(4944);                 // Broadcast port.
@@ -276,8 +309,7 @@ static void receive_data(const char *mac_address_string) {
     }
 
     // Register the signal handler without SA_RESTART so recvfrom() exits immediately on Ctrl+C / SIGTERM.
-    struct sigaction signal_action;
-    memset(&signal_action, 0, sizeof(signal_action));
+    struct sigaction signal_action = {0};
     signal_action.sa_handler = handle_signal;
     sigemptyset(&signal_action.sa_mask);
     signal_action.sa_flags = 0;
