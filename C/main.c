@@ -183,12 +183,12 @@ static void print_dsl_status(enum WanType wan_type, const struct DslStatus *dsl_
 }
 
 // Decrypts DSL Status broadcast bytes into the DslStatus structure.
-static int decrypt_dsl_status(const struct ether_addr *mac_address, const uint8_t *encrypted_buffer, struct DslStatus *dsl_status) {
+static int decrypt_dsl_status(const struct ether_addr *mac_address, const uint8_t *payload, struct DslStatus *dsl_status) {
     // The protocol identifies itself with these bytes.
-    const uint8_t signature_bytes[4] = {0x20, 0x52, 0x05, 0x20};
+    const uint8_t protocol_signature[4] = {0x20, 0x52, 0x05, 0x20};
 
     // Check the payload is a DSL Status message.
-    if (memcmp(encrypted_buffer, signature_bytes, sizeof(signature_bytes)) != 0) {
+    if (memcmp(payload, protocol_signature, sizeof(protocol_signature)) != 0) {
         fprintf(stderr, "Error: Incorrect protocol signature bytes.\n");
         return -EPROTO;
     }
@@ -216,8 +216,8 @@ static int decrypt_dsl_status(const struct ether_addr *mac_address, const uint8_
         print_debug_info(mac_address, key, sizeof(key) - 1);
     }
 
-    // Copy the signature_bytes to the dsl_status prior to decryption.
-    memcpy(dsl_status, encrypted_buffer, sizeof(signature_bytes));
+    // Copy the protocol_signature to the dsl_status prior to decryption.
+    memcpy(dsl_status, payload, sizeof(protocol_signature));
 
     // Allocate an OpenSSL cipher context for AES-128-CBC decryption.
     EVP_CIPHER_CTX *cipher = EVP_CIPHER_CTX_new();
@@ -226,16 +226,16 @@ static int decrypt_dsl_status(const struct ether_addr *mac_address, const uint8_
         return -ENOMEM;
     }
 
-// Compile time check that DSL_STATUS_LENGTH without the signature_bytes is a multiple of 16-bytes for AES block size.
+// Compile time check that DSL_STATUS_LENGTH without the protocol_signature is a multiple of 16-bytes for AES block size.
 #if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
-_Static_assert((DSL_STATUS_LENGTH - sizeof(signature_bytes)) % 16 == 0, "Encrypted payload must be a multiple of the 16-byte AES block size");
+_Static_assert((DSL_STATUS_LENGTH - sizeof(protocol_signature)) % 16 == 0, "Encrypted payload must be a multiple of the 16-byte AES block size");
 #endif
 
     // Track bytes written during decryption and point past the 4-byte unencrypted protocol signature.
     int decrypted_length = 0, final_length = 0;
-    const uint8_t *encrypted_body = encrypted_buffer + sizeof(signature_bytes);
-    uint8_t *decrypted_body = (uint8_t *)dsl_status + sizeof(signature_bytes);
-    int encrypted_body_length = DSL_STATUS_LENGTH - (int)sizeof(signature_bytes);
+    const uint8_t *encrypted_body = payload + sizeof(protocol_signature);
+    uint8_t *decrypted_body = (uint8_t *)dsl_status + sizeof(protocol_signature);
+    int encrypted_body_length = DSL_STATUS_LENGTH - (int)sizeof(protocol_signature);
 
     // Initialise the AES decrypter (the iv/key has to be 16 bytes for AES128).
 #if defined(OPENSSL_VERSION_PREREQ) && OPENSSL_VERSION_PREREQ(3, 0)
