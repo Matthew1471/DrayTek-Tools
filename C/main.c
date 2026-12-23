@@ -62,7 +62,7 @@ enum WanType {
 
 // Define the DslStatus structure.
 struct DslStatus {
-    uint8_t protocol_identifier[4];          // 0
+    uint8_t protocol_signature[4];           // 0
     uint32_t dsl_upload_speed;               // 4
     uint32_t dsl_download_speed;             // 8
     uint32_t adsl_tx_cells;                  // 12
@@ -124,54 +124,54 @@ static const char *wan_type_to_string(enum WanType wan_type) {
     return "Unknown";
 }
 
-static void print_dsl_status(enum WanType wan_type, const struct DslStatus *dsl_status_data) {
+static void print_dsl_status(enum WanType wan_type, const struct DslStatus *dsl_status) {
     printf("\n");
     if (DEBUG) {
-        printf(" DSL Status Protocol Identifier: 0x%02X, 0x%02X, 0x%02X, 0x%02X\n",
-            dsl_status_data->protocol_identifier[0],
-            dsl_status_data->protocol_identifier[1],
-            dsl_status_data->protocol_identifier[2],
-            dsl_status_data->protocol_identifier[3]
+        printf(" DSL Status Protocol Signature: 0x%02X, 0x%02X, 0x%02X, 0x%02X\n",
+            dsl_status->protocol_signature[0],
+            dsl_status->protocol_signature[1],
+            dsl_status->protocol_signature[2],
+            dsl_status->protocol_signature[3]
         );
     }
 
-    int32_t dsl_upload_speed = (int32_t)ntohl(dsl_status_data->dsl_upload_speed);
+    int32_t dsl_upload_speed = (int32_t)ntohl(dsl_status->dsl_upload_speed);
     printf(" DSL Upload Speed: %d bps (%d Mbps)\n", dsl_upload_speed, dsl_upload_speed / BPS_PER_MBPS);
 
-    int32_t dsl_download_speed = (int32_t)ntohl(dsl_status_data->dsl_download_speed);
+    int32_t dsl_download_speed = (int32_t)ntohl(dsl_status->dsl_download_speed);
     printf(" DSL Download Speed: %d bps (%d Mbps)\n", dsl_download_speed, dsl_download_speed / BPS_PER_MBPS);
 
     if (DEBUG || wan_type == ADSL) {
-        printf(" ADSL TX Cells: %d\n", (int32_t)ntohl(dsl_status_data->adsl_tx_cells));
-        printf(" ADSL RX Cells: %d\n", (int32_t)ntohl(dsl_status_data->adsl_rx_cells));
-        printf(" ADSL TX CRC Errors: %d\n", (int32_t)ntohl(dsl_status_data->adsl_tx_crc_errors));
-        printf(" ADSL RX CRC Errors: %d\n", (int32_t)ntohl(dsl_status_data->adsl_rx_crc_errors));
+        printf(" ADSL TX Cells: %d\n", (int32_t)ntohl(dsl_status->adsl_tx_cells));
+        printf(" ADSL RX Cells: %d\n", (int32_t)ntohl(dsl_status->adsl_rx_cells));
+        printf(" ADSL TX CRC Errors: %d\n", (int32_t)ntohl(dsl_status->adsl_tx_crc_errors));
+        printf(" ADSL RX CRC Errors: %d\n", (int32_t)ntohl(dsl_status->adsl_rx_crc_errors));
     }
 
     printf(" WAN Type: %s\n", wan_type_to_string(wan_type));
 
     if (DEBUG) {
-        printf(" Timestamp: %d\n", (int32_t)ntohl(dsl_status_data->timestamp));
+        printf(" Timestamp: %d\n", (int32_t)ntohl(dsl_status->timestamp));
     }
 
     if (DEBUG || wan_type == VDSL) {
-        printf(" VDSL SNR Upload: %d\n", (int32_t)ntohl(dsl_status_data->vdsl_snr_upload));
-        printf(" VDSL SNR Download: %d\n", (int32_t)ntohl(dsl_status_data->vdsl_snr_download));
+        printf(" VDSL SNR Upload: %d\n", (int32_t)ntohl(dsl_status->vdsl_snr_upload));
+        printf(" VDSL SNR Download: %d\n", (int32_t)ntohl(dsl_status->vdsl_snr_download));
     }
 
     if (DEBUG || wan_type == ADSL) {
-        printf(" ADSL Loop Attenuation: %d\n", (int32_t)ntohl(dsl_status_data->adsl_loop_att));
-        printf(" ADSL SNR Margin: %d\n", (int32_t)ntohl(dsl_status_data->adsl_snr_margin));
+        printf(" ADSL Loop Attenuation: %d\n", (int32_t)ntohl(dsl_status->adsl_loop_att));
+        printf(" ADSL SNR Margin: %d\n", (int32_t)ntohl(dsl_status->adsl_snr_margin));
     }
 
-    printf(" Modem Running Firmware Version: %.*s\n", (int)sizeof(dsl_status_data->modem_running_firmware_version), dsl_status_data->modem_running_firmware_version);
-    printf(" Modem Running Mode: %.*s\n", (int)sizeof(dsl_status_data->modem_running_mode), dsl_status_data->modem_running_mode);
-    printf(" Modem Running State: %.*s\n", (int)sizeof(dsl_status_data->modem_running_state), dsl_status_data->modem_running_state);
+    printf(" Modem Running Firmware Version: %.*s\n", (int)sizeof(dsl_status->modem_running_firmware_version), dsl_status->modem_running_firmware_version);
+    printf(" Modem Running Mode: %.*s\n", (int)sizeof(dsl_status->modem_running_mode), dsl_status->modem_running_mode);
+    printf(" Modem Running State: %.*s\n", (int)sizeof(dsl_status->modem_running_state), dsl_status->modem_running_state);
 
     if (DEBUG) {
         printf(" Padding: ");
-        for (size_t byte_index = 0; byte_index < sizeof(dsl_status_data->padding); byte_index++) {
-            printf("%s0x%02X", byte_index > 0 ? ", " : "", dsl_status_data->padding[byte_index]);
+        for (size_t byte_index = 0; byte_index < sizeof(dsl_status->padding); byte_index++) {
+            printf("%s0x%02X", byte_index > 0 ? ", " : "", dsl_status->padding[byte_index]);
         }
         printf("\n");
     }
@@ -284,17 +284,17 @@ static void receive_data(const char *mac_address_string) {
     }
 
     // Create an IPv4 datagram socket using UDP.
-    int sock;
-    if ((sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)) < 0) {
+    int socket_fd;
+    if ((socket_fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)) < 0) {
         perror("socket() failed");
         exit(EXIT_FAILURE);
     }
 
     // Permit multiple receiver threads listening.
-    int opt = 1;
-    if (setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) < 0) {
+    int reuse_addr = 1;
+    if (setsockopt(socket_fd, SOL_SOCKET, SO_REUSEADDR, &reuse_addr, sizeof(reuse_addr)) < 0) {
         perror("setsockopt() failed");
-        close(sock);
+        close(socket_fd);
         exit(EXIT_FAILURE);
     }
 
@@ -305,9 +305,9 @@ static void receive_data(const char *mac_address_string) {
     broadcast_address.sin_port = htons(4944);                 // Broadcast port.
 
     // Bind to the broadcast port.
-    if (bind(sock, (struct sockaddr *)&broadcast_address, sizeof(broadcast_address)) < 0) {
+    if (bind(socket_fd, (struct sockaddr *)&broadcast_address, sizeof(broadcast_address)) < 0) {
         perror("bind() failed");
-        close(sock);
+        close(socket_fd);
         exit(EXIT_FAILURE);
     }
 
@@ -319,31 +319,31 @@ static void receive_data(const char *mac_address_string) {
 
     if (sigaction(SIGINT, &signal_action, NULL) < 0 || sigaction(SIGTERM, &signal_action, NULL) < 0) {
         perror("sigaction() failed");
-        close(sock);
+        close(socket_fd);
         exit(EXIT_FAILURE);
     }
 
     // Now listening for messages until the program is exited.
     while (!should_stop) {
-        // Buffer for received string.
-        uint8_t received_data[DSL_STATUS_LENGTH + 1];
+        // Buffer for received UDP payload.
+        uint8_t received_payload[DSL_STATUS_LENGTH + 1];
 
-        // The client address.
-        struct sockaddr_in client_address;
-        socklen_t address_length = sizeof(client_address);
+        // The sender address.
+        struct sockaddr_in sender_address;
+        socklen_t address_length = sizeof(sender_address);
 
         // Attempt to receive a broadcast packet. Blocks until a UDP packet arrives or a signal (SIGINT/SIGTERM) interrupts it.
-        ssize_t received_data_length = recvfrom(
-            sock,
-            received_data,
-            sizeof(received_data),
+        ssize_t received_payload_length = recvfrom(
+            socket_fd,
+            received_payload,
+            sizeof(received_payload),
             0,
-            (struct sockaddr *)&client_address,
+            (struct sockaddr *)&sender_address,
             &address_length
         );
 
         // Check for failure.
-        if (received_data_length < 0) {
+        if (received_payload_length < 0) {
             if (errno != EINTR) {
                 perror("recvfrom() failed");
             }
@@ -351,20 +351,20 @@ static void receive_data(const char *mac_address_string) {
         }
 
         // Check to see if this would be the right length for a DSL Status message.
-        if (received_data_length != DSL_STATUS_LENGTH) {
+        if (received_payload_length != DSL_STATUS_LENGTH) {
             // Wait for another message as this is not a DSL Status message.
             continue;
         }
 
-        char client_ip[INET_ADDRSTRLEN];
-        if (inet_ntop(AF_INET, &client_address.sin_addr, client_ip, sizeof(client_ip)) == NULL) {
-            snprintf(client_ip, sizeof(client_ip), "unknown");
+        char sender_ip[INET_ADDRSTRLEN];
+        if (inet_ntop(AF_INET, &sender_address.sin_addr, sender_ip, sizeof(sender_ip)) == NULL) {
+            snprintf(sender_ip, sizeof(sender_ip), "unknown");
         }
 
         // Notify user a message has been received.
         printf(
             "Received UDP Datagram from %s of correct size; using MAC Address %02X:%02X:%02X:%02X:%02X:%02X to decrypt contents:\n",
-            client_ip,
+            sender_ip,
             mac_address.ether_addr_octet[0],
             mac_address.ether_addr_octet[1],
             mac_address.ether_addr_octet[2],
@@ -374,12 +374,12 @@ static void receive_data(const char *mac_address_string) {
         );
 
         // Perform the decryption.
-        struct DslStatus dsl_status_data;
-        if (decrypt_dsl_status(&mac_address, received_data, &dsl_status_data) == 0) {
-            assert(sizeof(dsl_status_data) == DSL_STATUS_LENGTH);
+        struct DslStatus dsl_status;
+        if (decrypt_dsl_status(&mac_address, received_payload, &dsl_status) == 0) {
+            assert(sizeof(dsl_status) == DSL_STATUS_LENGTH);
 
             // Convert the wan_type bytes to host byte order first.
-            uint32_t raw_wan_type = ntohl(dsl_status_data.wan_type);
+            uint32_t raw_wan_type = ntohl(dsl_status.wan_type);
 
             // Check the WAN type is valid.
             if (raw_wan_type != ADSL && raw_wan_type != VDSL && raw_wan_type != GFAST) {
@@ -394,7 +394,7 @@ static void receive_data(const char *mac_address_string) {
             enum WanType wan_type = (enum WanType)raw_wan_type;
 
             // Output to console.
-            print_dsl_status(wan_type, &dsl_status_data);
+            print_dsl_status(wan_type, &dsl_status);
         } else {
             // Notify the user of decryption failure.
             fprintf(stderr, "%s* Message failed to decrypt, check decryption key.\n\n", DEBUG ? "\n" : " ");
@@ -402,7 +402,7 @@ static void receive_data(const char *mac_address_string) {
     }
 
     // Ensure the socket is closed properly.
-    close(sock);
+    close(socket_fd);
 }
 
 int main(int argc, char *argv[]) {
