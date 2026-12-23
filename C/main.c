@@ -26,13 +26,13 @@
 #include <netinet/ether.h> // ether_* functions (includes net/ethernet.h).
 #include <netinet/in.h>    // sockaddr_in type (includes sys/socket.h).
 #include <openssl/evp.h>   // EVP_Digest() and AES-128-CBC functions ("apt-get install libssl-dev" if missing).
-#include <signal.h>        // signal() function (includes unistd.h).
+#include <signal.h>        // sigaction() and sigemptyset() functions, sig_atomic_t type and SIGINT and SIGTERM macros.
 #include <stdbool.h>       // bool, true, and false.
 #include <stdint.h>        // uint8_t, uint32_t, and int32_t.
-#include <stdio.h>         // printf() and fprintf() functions.
-#include <stdlib.h>        // exit() function.
+#include <stdio.h>         // fprintf(), snprintf(), perror() and printf() functions.
+#include <stdlib.h>        // exit() function and EXIT_SUCCESS and EXIT_FAILURE macros.
 #include <string.h>        // memcmp() and memcpy() functions.
-#include <sys/socket.h>    // socket() function.
+#include <sys/socket.h>    // bind(), recvfrom(), setsockopt() and socket() functions.
 #include <sys/types.h>     // System call data types.
 #include <unistd.h>        // close() function.
 
@@ -245,13 +245,16 @@ _Static_assert((DSL_STATUS_LENGTH - sizeof(protocol_signature)) % 16 == 0, "Encr
 #endif
 
     bool decrypt_success =
+             // Check OpenSSL initialisation.
              init_success &&
 
-             // Disable PKCS#7 padding
+             // Disable PKCS#7 padding.
              (EVP_CIPHER_CTX_set_padding(cipher, 0) == 1) &&
 
              // Decrypt the payload (skipping the first 4 signature bytes).
              (EVP_DecryptUpdate(cipher, decrypted_body, &decrypted_length, encrypted_body, encrypted_body_length) == 1) &&
+
+             // Finalise decryption and verify block alignment.
              (EVP_DecryptFinal_ex(cipher, decrypted_body + decrypted_length, &final_length) == 1);
 
     // Free the OpenSSL cipher context before checking the decryption result.
