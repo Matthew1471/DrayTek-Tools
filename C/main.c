@@ -21,6 +21,7 @@
 
 #include <arpa/inet.h>     // inet_* functions (includes netinet/in.h).
 #include <assert.h>        // assert() function.
+#include <ctype.h>         // isprint() function.
 #include <errno.h>         // Standard error number types.
 #include <net/ethernet.h>  // Ethernet definitions and structures.
 #include <netinet/ether.h> // ether_* functions (includes net/ethernet.h).
@@ -43,6 +44,9 @@
 #define BPS_PER_MBPS 1000000  // Number of bits per second in a megabit per second.
 #define DSL_STATUS_LENGTH 116 // The length of a DSL Status message in bytes.
 
+// The protocol identifies itself with these bytes.
+static const uint8_t protocol_signature[4] = {0x20, 0x52, 0x05, 0x20};
+
 // Used to signal when the program should exit.
 static volatile sig_atomic_t should_stop = 0;
 
@@ -63,18 +67,18 @@ enum WanType {
 // Define the DslStatus structure.
 struct DslStatus {
     uint8_t protocol_signature[4];           // 0
-    uint32_t dsl_upload_speed;               // 4
-    uint32_t dsl_download_speed;             // 8
-    uint32_t adsl_tx_cells;                  // 12
-    uint32_t adsl_rx_cells;                  // 16
-    uint32_t adsl_tx_crc_errors;             // 20
-    uint32_t adsl_rx_crc_errors;             // 24
-    uint32_t wan_type;                       // 28
-    uint32_t timestamp;                      // 32
-    uint32_t vdsl_snr_upload;                // 36
-    uint32_t vdsl_snr_download;              // 40
-    uint32_t adsl_loop_att;                  // 44
-    uint32_t adsl_snr_margin;                // 48
+    uint32_t dsl_upload_speed;               // 4  (network byte order)
+    uint32_t dsl_download_speed;             // 8  (network byte order)
+    uint32_t adsl_tx_cells;                  // 12 (network byte order)
+    uint32_t adsl_rx_cells;                  // 16 (network byte order)
+    uint32_t adsl_tx_crc_errors;             // 20 (network byte order)
+    uint32_t adsl_rx_crc_errors;             // 24 (network byte order)
+    uint32_t wan_type;                       // 28 (network byte order)
+    uint32_t timestamp;                      // 32 (network byte order)
+    uint32_t vdsl_snr_upload;                // 36 (network byte order; signed int32_t once converted)
+    uint32_t vdsl_snr_download;              // 40 (network byte order; signed int32_t once converted)
+    uint32_t adsl_loop_att;                  // 44 (network byte order; signed int32_t once converted)
+    uint32_t adsl_snr_margin;                // 48 (network byte order; signed int32_t once converted)
     char modem_running_firmware_version[20]; // 52
     char modem_running_mode[18];             // 72 VDSL Profile or ADSL mode
     char modem_running_state[16];            // 90
@@ -87,24 +91,39 @@ struct DslStatus {
 _Static_assert(sizeof(struct DslStatus) == DSL_STATUS_LENGTH, "DslStatus struct size mismatch.");
 #endif
 
-// Function to optionally output the MAC address and decryption key.
-static void print_debug_info(const struct ether_addr *mac_address, const uint8_t *key, size_t key_length) {
-    printf("\nMAC Address: %02X%02X%02X%02X%02X%02X\n",
-        mac_address->ether_addr_octet[0],
-        mac_address->ether_addr_octet[1],
-        mac_address->ether_addr_octet[2],
-        mac_address->ether_addr_octet[3],
-        mac_address->ether_addr_octet[4],
-        mac_address->ether_addr_octet[5]);
+// Define the ParseDslStatusResult enumeration.
+enum ParseDslStatusResult {
+    PARSE_DSL_STATUS_SUCCESS = 0,
+    PARSE_DSL_STATUS_INVALID_LENGTH,
+    PARSE_DSL_STATUS_INVALID_SIGNATURE,
+    PARSE_DSL_STATUS_CIPHER_ALLOCATION_FAILED,
+    PARSE_DSL_STATUS_DECRYPTION_FAILED,
+    PARSE_DSL_STATUS_INVALID_WAN_TYPE
+};
 
-    printf("Key/IV: %s\n", (const char *)key);
+// Function to optionally output the MAC address and decryption key.
+static void print_key_debug_info(const struct ether_addr *mac_address, const uint8_t *key, size_t key_length) {
+    printf("Derived decryption key:\n");
+
+    const uint8_t *mac = mac_address->ether_addr_octet;
+    printf(" MAC Address: %02X:%02X:%02X:%02X:%02X:%02X -> 0x%02X%02X%02X%02X%02X%02X\n",
+        mac[0], mac[1], mac[2], mac[3], mac[4], mac[5],
+        mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+
+    printf(" Key/IV: SHA1(0x%02X%02X%02X%02X%02X%02X) -> \"%.*s\"...\n",
+        mac[0], mac[1], mac[2], mac[3], mac[4], mac[5],
+        (int)key_length,
+        (const char *)key);
+
     for (size_t byte_index = 0; byte_index < key_length; byte_index++) {
-        printf(" Key #%zu = %c = 0x%02X\n", byte_index, key[byte_index] ? key[byte_index] : '.', key[byte_index]);
+        printf("  Key #%zu = %c = 0x%02X\n", byte_index, key[byte_index] ? key[byte_index] : '.', key[byte_index]);
     }
+    
+    printf("\n");
 }
 
-// Converts a WanType enum value into a human-readable string.
-static const char *wan_type_to_string(enum WanType wan_type) {
+// Converts a WanType value into a human-readable string.
+static const char *wan_type_to_string(uint32_t wan_type) {
     static const char *const names[] = {
         [ETHERNET]         = "Ethernet",
         [ADSL]             = "ADSL",
@@ -125,8 +144,22 @@ static const char *wan_type_to_string(enum WanType wan_type) {
     return "Unknown";
 }
 
+// Prints a bounded wire string up to its NUL terminator, replacing non-printable characters with '.'.
+static void print_sanitized_field(const char *label, const char *string, size_t max_length) {
+    printf(" %s: ", label);
+    for (size_t character_index = 0; character_index < max_length && string[character_index] != '\0'; character_index++) {
+        unsigned char character = (unsigned char)string[character_index];
+        putchar(isprint(character) ? character : '.');
+    }
+    putchar('\n');
+}
+
 // Outputs the parsed DSL Status fields to stdout.
-static void print_dsl_status(enum WanType wan_type, const struct DslStatus *dsl_status) {
+static void print_dsl_status(const struct DslStatus *dsl_status) {
+
+    // Create a reference to wan_type.
+    uint32_t wan_type = ntohl(dsl_status->wan_type);
+
     printf("\n");
     if (DEBUG) {
         printf(" DSL Status Protocol Signature: 0x%02X, 0x%02X, 0x%02X, 0x%02X\n",
@@ -137,6 +170,7 @@ static void print_dsl_status(enum WanType wan_type, const struct DslStatus *dsl_
         );
     }
 
+    // Most of the fields are intended in the struct to be unsigned, but DrayTek parse them all as signed.
     int32_t dsl_upload_speed = (int32_t)ntohl(dsl_status->dsl_upload_speed);
     printf(" DSL Upload Speed: %d bps (%d Mbps)\n", dsl_upload_speed, dsl_upload_speed / BPS_PER_MBPS);
 
@@ -156,7 +190,7 @@ static void print_dsl_status(enum WanType wan_type, const struct DslStatus *dsl_
         printf(" Timestamp: %d\n", (int32_t)ntohl(dsl_status->timestamp));
     }
 
-    if (DEBUG || wan_type == VDSL) {
+    if (DEBUG || wan_type == VDSL || wan_type == GFAST) {
         printf(" VDSL SNR Upload: %d\n", (int32_t)ntohl(dsl_status->vdsl_snr_upload));
         printf(" VDSL SNR Download: %d\n", (int32_t)ntohl(dsl_status->vdsl_snr_download));
     }
@@ -166,9 +200,10 @@ static void print_dsl_status(enum WanType wan_type, const struct DslStatus *dsl_
         printf(" ADSL SNR Margin: %d\n", (int32_t)ntohl(dsl_status->adsl_snr_margin));
     }
 
-    printf(" Modem Running Firmware Version: %.*s\n", (int)sizeof(dsl_status->modem_running_firmware_version), dsl_status->modem_running_firmware_version);
-    printf(" Modem Running Mode: %.*s\n", (int)sizeof(dsl_status->modem_running_mode), dsl_status->modem_running_mode);
-    printf(" Modem Running State: %.*s\n", (int)sizeof(dsl_status->modem_running_state), dsl_status->modem_running_state);
+    // These could contain non-printable characters.
+    print_sanitized_field("Modem Running Firmware Version", dsl_status->modem_running_firmware_version, sizeof(dsl_status->modem_running_firmware_version));
+    print_sanitized_field("Modem Running Mode", dsl_status->modem_running_mode, sizeof(dsl_status->modem_running_mode));
+    print_sanitized_field("Modem Running State", dsl_status->modem_running_state, sizeof(dsl_status->modem_running_state));
 
     if (DEBUG) {
         printf(" Padding: ");
@@ -184,48 +219,50 @@ static void print_dsl_status(enum WanType wan_type, const struct DslStatus *dsl_
     fflush(stdout);
 }
 
-// Decrypts DSL Status broadcast bytes into the DslStatus structure.
-static int decrypt_dsl_status(const struct ether_addr *mac_address, const uint8_t *payload, struct DslStatus *dsl_status) {
-    // The protocol identifies itself with these bytes.
-    const uint8_t protocol_signature[4] = {0x20, 0x52, 0x05, 0x20};
-
-    // Check the payload is a DSL Status message.
-    if (memcmp(payload, protocol_signature, sizeof(protocol_signature)) != 0) {
-        fprintf(stderr, "Error: Incorrect protocol signature bytes.\n");
-        return -EPROTO;
-    }
-
-    // The encryption key is the first 5 bytes from the SHA-1 digest.
+// Derives the DSL Status decryption key from the MAC address.
+static bool derive_decryption_key(const struct ether_addr *mac_address, uint8_t key[17]) {
+    // The decryption key is the first 5 bytes from the SHA-1 digest.
     uint8_t message_digest[EVP_MAX_MD_SIZE];
     if (EVP_Digest(mac_address, ETH_ALEN, message_digest, NULL, EVP_sha1(), NULL) != 1) {
-        fprintf(stderr, "Error: Failed to compute SHA-1 digest.\n");
-        return -EIO;
+        // Return failure.
+        return false;
     }
 
-    // Create a 17 byte array (including null terminator) and set all positions to null (we will populate only 10 bytes).
-    uint8_t key[16 + 1] = {0};
+    // Zero-initialize all 17 bytes (16-byte AES-128 key + NUL terminator for snprintf).
+    memset(key, 0, 16 + 1);
 
-    // Get the first 10 uppercase hexadecimal characters of the digest.
-    snprintf((char *)key, sizeof(key), "%02X%02X%02X%02X%02X",
+    // Format the first 5 digest bytes as 10 uppercase hexadecimal characters.
+    snprintf((char *)key, 17, "%02X%02X%02X%02X%02X",
         message_digest[0],
         message_digest[1],
         message_digest[2],
         message_digest[3],
         message_digest[4]);
 
-    // Debugging.
-    if (DEBUG) {
-        print_debug_info(mac_address, key, sizeof(key) - 1);
+    // Return success.
+    return true;
+}
+
+// Decrypts DSL Status broadcast bytes into the DslStatus structure.
+static enum ParseDslStatusResult parse_dsl_status(const uint8_t *key, const uint8_t *payload, size_t payload_length, struct DslStatus *dsl_status) {
+    // Runtime check that the dsl_status struct even matches the defined DSL_STATUS_LENGTH variable.
+    assert(sizeof(*dsl_status) == DSL_STATUS_LENGTH);
+
+    // Check to see if this would be the right length for a DSL Status message.
+    if (payload_length != DSL_STATUS_LENGTH) return PARSE_DSL_STATUS_INVALID_LENGTH;
+
+    // Check the payload is a DSL Status message.
+    if (memcmp(payload, protocol_signature, sizeof(protocol_signature)) != 0) {
+        return PARSE_DSL_STATUS_INVALID_SIGNATURE;
     }
 
     // Copy the protocol_signature to the dsl_status prior to decryption.
     memcpy(dsl_status, payload, sizeof(protocol_signature));
 
     // Allocate an OpenSSL cipher context for AES-128-CBC decryption.
-    EVP_CIPHER_CTX *cipher = EVP_CIPHER_CTX_new();
-    if (!cipher) {
-        fprintf(stderr, "Error: Cipher allocation failed.\n");
-        return -ENOMEM;
+    EVP_CIPHER_CTX *cipher_ctx = EVP_CIPHER_CTX_new();
+    if (!cipher_ctx) {
+        return PARSE_DSL_STATUS_CIPHER_ALLOCATION_FAILED;
     }
 
 // Compile time check that DSL_STATUS_LENGTH without the protocol_signature is a multiple of 16-bytes for AES block size.
@@ -241,9 +278,9 @@ _Static_assert((DSL_STATUS_LENGTH - sizeof(protocol_signature)) % 16 == 0, "Encr
 
     // Initialise the AES decrypter (the iv/key has to be 16 bytes for AES128).
 #if defined(OPENSSL_VERSION_PREREQ) && OPENSSL_VERSION_PREREQ(3, 0)
-    bool init_success = (EVP_DecryptInit_ex2(cipher, EVP_aes_128_cbc(), key, key, NULL) == 1);
+    bool init_success = (EVP_DecryptInit_ex2(cipher_ctx, EVP_aes_128_cbc(), key, key, NULL) == 1);
 #else
-    bool init_success = (EVP_DecryptInit_ex(cipher, EVP_aes_128_cbc(), NULL, key, key) == 1);
+    bool init_success = (EVP_DecryptInit_ex(cipher_ctx, EVP_aes_128_cbc(), NULL, key, key) == 1);
 #endif
 
     bool decrypt_success =
@@ -251,31 +288,97 @@ _Static_assert((DSL_STATUS_LENGTH - sizeof(protocol_signature)) % 16 == 0, "Encr
              init_success &&
 
              // Disable PKCS#7 padding.
-             (EVP_CIPHER_CTX_set_padding(cipher, 0) == 1) &&
+             (EVP_CIPHER_CTX_set_padding(cipher_ctx, 0) == 1) &&
 
              // Decrypt the payload (skipping the first 4 signature bytes).
-             (EVP_DecryptUpdate(cipher, decrypted_body, &decrypted_length, encrypted_body, encrypted_body_length) == 1) &&
+             (EVP_DecryptUpdate(cipher_ctx, decrypted_body, &decrypted_length, encrypted_body, encrypted_body_length) == 1) &&
 
              // Finalise decryption and verify block alignment.
-             (EVP_DecryptFinal_ex(cipher, decrypted_body + decrypted_length, &final_length) == 1);
+             (EVP_DecryptFinal_ex(cipher_ctx, decrypted_body + decrypted_length, &final_length) == 1);
 
     // Free the OpenSSL cipher context before checking the decryption result.
-    EVP_CIPHER_CTX_free(cipher);
+    EVP_CIPHER_CTX_free(cipher_ctx);
 
     // Check whether any stage of the AES-128-CBC decryption failed.
     if (!decrypt_success) {
-        fprintf(stderr, "Error: AES-128-CBC decryption failed.\n");
-        return -EIO;
+        return PARSE_DSL_STATUS_DECRYPTION_FAILED;
+    }
+
+    // Convert the wan_type bytes to host byte order first.
+    uint32_t raw_wan_type = ntohl(dsl_status->wan_type);
+
+    // Check the WAN type is valid.
+    if (raw_wan_type != ADSL && raw_wan_type != VDSL && raw_wan_type != GFAST) {
+        return PARSE_DSL_STATUS_INVALID_WAN_TYPE;
     }
 
     // Return success.
-    return 0;
+    return PARSE_DSL_STATUS_SUCCESS;
+}
+
+// Handle a single DSL status packet.
+static bool handle_dsl_status_packet(const char *sender_ip, const uint8_t *key, const uint8_t *payload, size_t payload_length) {
+    // Check to see if this would be the right length for a DSL Status message.
+    if (payload_length != DSL_STATUS_LENGTH) {
+        fprintf(stderr, "Received UDP datagram from %s with an incorrect size.\n\n", sender_ip);
+        return true;
+    }
+    
+    // Check the payload is a DSL Status message.
+    if (memcmp(payload, protocol_signature, sizeof(protocol_signature)) != 0) {
+        fprintf(stderr, "Received UDP datagram from %s with incorrect protocol signature bytes.\n\n", sender_ip);
+        return true;
+    }
+
+    // Notify user a message has been received.
+    printf("Received UDP datagram from %s of correct size:\n", sender_ip);
+
+    // Perform the decryption and parse the payload.
+    struct DslStatus dsl_status;
+    enum ParseDslStatusResult status = parse_dsl_status(key, payload, payload_length, &dsl_status);
+
+    switch (status) {
+        case PARSE_DSL_STATUS_SUCCESS: {
+            // Output to console.
+            print_dsl_status(&dsl_status);
+            break;
+        }
+        case PARSE_DSL_STATUS_INVALID_LENGTH: {
+            fprintf(stderr, "%s* Unexpected payload length.\n\n", DEBUG ? "" : " ");
+            break;
+        }
+        case PARSE_DSL_STATUS_INVALID_SIGNATURE: {
+            fprintf(stderr, "%s* Incorrect protocol signature bytes.\n\n", DEBUG ? "" : " ");
+            break;
+        }
+        case PARSE_DSL_STATUS_CIPHER_ALLOCATION_FAILED: {
+            fprintf(stderr, "%s* Cipher allocation failed.\n\n", DEBUG ? "" : " ");
+            break;
+        }
+        case PARSE_DSL_STATUS_DECRYPTION_FAILED: {
+            // Notify the user of decryption failure.
+            fprintf(stderr, "%s* Decryption failed; verify the sender MAC address.\n\n", DEBUG ? "" : " ");
+            break;
+        }
+        case PARSE_DSL_STATUS_INVALID_WAN_TYPE: {
+            // Notify the user the decrypted payload failed validation.
+            fprintf(stderr, "%s* Unexpected WAN type (%u); verify the sender MAC address.\n\n", DEBUG ? "" : " ", ntohl(dsl_status.wan_type));
+            break;
+        }
+        default: {
+            fprintf(stderr, "%s* Unknown parse error (%u).\n\n", DEBUG ? "" : " ", (unsigned int)status);
+            break;
+        }
+    }
+
+    // Return success.
+    return true;
 }
 
 // Signal handler that flags the receive loop to terminate cleanly.
-static void handle_signal(int sig) {
+static void handle_signal(int signal_number) {
     // This line does nothing but prevents the unused parameter warning.
-    (void)sig;
+    (void)signal_number;
 
     // Set the flag to stop the loop.
     should_stop = 1;
@@ -290,16 +393,30 @@ static int receive_data(const char *mac_address_string) {
         return EXIT_FAILURE;
     }
 
+    // Create a 17 byte array (including NUL terminator) and set all positions to NUL (we will populate only 10 bytes).
+    uint8_t key[16 + 1] = {0};
+
+    // Derive the decryption key from the MAC address.
+    if (!derive_decryption_key(&mac_address, key)) {
+        fprintf(stderr, "%s* Failed to compute SHA-1 digest.\n\n", DEBUG ? "\n" : " ");
+        return EXIT_FAILURE;
+    }
+
+    // Key debugging.
+    if (DEBUG) {
+        print_key_debug_info(&mac_address, key, sizeof(key) - 1);
+    }
+
     // Create an IPv4 datagram socket using UDP.
     int socket_fd;
-    if ((socket_fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)) < 0) {
+    if ((socket_fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, IPPROTO_UDP)) < 0) {
         perror("socket() failed");
         return EXIT_FAILURE;
     }
 
     // Permit multiple receiver threads listening.
-    int reuse_addr = 1;
-    if (setsockopt(socket_fd, SOL_SOCKET, SO_REUSEADDR, &reuse_addr, sizeof(reuse_addr)) < 0) {
+    int reuse_address = 1;
+    if (setsockopt(socket_fd, SOL_SOCKET, SO_REUSEADDR, &reuse_address, sizeof(reuse_address)) < 0) {
         perror("setsockopt() failed");
         close(socket_fd);
         return EXIT_FAILURE;
@@ -357,54 +474,16 @@ static int receive_data(const char *mac_address_string) {
             continue;
         }
 
-        // Check to see if this would be the right length for a DSL Status message.
-        if (received_payload_length != DSL_STATUS_LENGTH) {
-            // Wait for another message as this is not a DSL Status message.
-            continue;
-        }
-
+        // Obtain the sender IP address as a string.
         char sender_ip[INET_ADDRSTRLEN];
         if (inet_ntop(AF_INET, &sender_address.sin_addr, sender_ip, sizeof(sender_ip)) == NULL) {
             snprintf(sender_ip, sizeof(sender_ip), "unknown");
         }
 
-        // Notify user a message has been received.
-        printf(
-            "Received UDP Datagram from %s of correct size; using MAC Address %02X:%02X:%02X:%02X:%02X:%02X to decrypt contents:\n",
-            sender_ip,
-            mac_address.ether_addr_octet[0],
-            mac_address.ether_addr_octet[1],
-            mac_address.ether_addr_octet[2],
-            mac_address.ether_addr_octet[3],
-            mac_address.ether_addr_octet[4],
-            mac_address.ether_addr_octet[5]
-        );
-
-        // Perform the decryption.
-        struct DslStatus dsl_status;
-        if (decrypt_dsl_status(&mac_address, received_payload, &dsl_status) == 0) {
-            assert(sizeof(dsl_status) == DSL_STATUS_LENGTH);
-
-            // Convert the wan_type bytes to host byte order first.
-            uint32_t raw_wan_type = ntohl(dsl_status.wan_type);
-
-            // Check the WAN type is valid.
-            if (raw_wan_type != ADSL && raw_wan_type != VDSL && raw_wan_type != GFAST) {
-                // Notify the user the decrypted payload failed validation.
-                fprintf(stderr, "%s* Message failed WAN Type validation, check decryption key.\n\n", DEBUG ? "\n" : " ");
-
-                // Wait for another message as this is not a valid DSL Status message.
-                continue;
-            }
-
-            // Convert the wan_type byte to a WanType enum.
-            enum WanType wan_type = (enum WanType)raw_wan_type;
-
-            // Output to console.
-            print_dsl_status(wan_type, &dsl_status);
-        } else {
-            // Notify the user of decryption failure.
-            fprintf(stderr, "%s* Message failed to decrypt, check decryption key.\n\n", DEBUG ? "\n" : " ");
+        // Handle this DSL Status packet.
+        if (!handle_dsl_status_packet(sender_ip, key, received_payload, (size_t)received_payload_length)) {
+            close(socket_fd);
+            return EXIT_FAILURE;
         }
     }
 
