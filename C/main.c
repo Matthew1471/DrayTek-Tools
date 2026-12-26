@@ -144,12 +144,16 @@ static const char *wan_type_to_string(uint32_t wan_type) {
     return "Unknown";
 }
 
-// Prints a bounded wire string up to its NUL terminator, replacing non-printable characters with '.'.
+// Prints a bounded wire string up to its NUL terminator, replacing non-printable characters with [0xXX].
 static void print_sanitized_field(const char *label, const char *string, size_t max_length) {
     printf(" %s: ", label);
     for (size_t character_index = 0; character_index < max_length && string[character_index] != '\0'; character_index++) {
         unsigned char character = (unsigned char)string[character_index];
-        putchar(isprint(character) ? character : '.');
+        if (isprint(character)) {
+            putchar(character);
+        } else {
+            printf("[0x%02X]", character);
+        }
     }
     putchar('\n');
 }
@@ -171,23 +175,23 @@ static void print_dsl_status(const struct DslStatus *dsl_status) {
     }
 
     // Most of the fields are intended in the struct to be unsigned, but DrayTek parse them all as signed.
-    int32_t dsl_upload_speed = (int32_t)ntohl(dsl_status->dsl_upload_speed);
-    printf(" DSL Upload Speed: %d bps (%d Mbps)\n", dsl_upload_speed, dsl_upload_speed / BPS_PER_MBPS);
+    uint32_t dsl_upload_speed = ntohl(dsl_status->dsl_upload_speed);
+    printf(" DSL Upload Speed: %u bps (%u Mbps)\n", dsl_upload_speed, dsl_upload_speed / BPS_PER_MBPS);
 
-    int32_t dsl_download_speed = (int32_t)ntohl(dsl_status->dsl_download_speed);
-    printf(" DSL Download Speed: %d bps (%d Mbps)\n", dsl_download_speed, dsl_download_speed / BPS_PER_MBPS);
+    uint32_t dsl_download_speed = ntohl(dsl_status->dsl_download_speed);
+    printf(" DSL Download Speed: %u bps (%u Mbps)\n", dsl_download_speed, dsl_download_speed / BPS_PER_MBPS);
 
     if (DEBUG || wan_type == ADSL) {
-        printf(" ADSL TX Cells: %d\n", (int32_t)ntohl(dsl_status->adsl_tx_cells));
-        printf(" ADSL RX Cells: %d\n", (int32_t)ntohl(dsl_status->adsl_rx_cells));
-        printf(" ADSL TX CRC Errors: %d\n", (int32_t)ntohl(dsl_status->adsl_tx_crc_errors));
-        printf(" ADSL RX CRC Errors: %d\n", (int32_t)ntohl(dsl_status->adsl_rx_crc_errors));
+        printf(" ADSL TX Cells: %u\n", ntohl(dsl_status->adsl_tx_cells));
+        printf(" ADSL RX Cells: %u\n", ntohl(dsl_status->adsl_rx_cells));
+        printf(" ADSL TX CRC Errors: %u\n", ntohl(dsl_status->adsl_tx_crc_errors));
+        printf(" ADSL RX CRC Errors: %u\n", ntohl(dsl_status->adsl_rx_crc_errors));
     }
 
     printf(" WAN Type: %s\n", wan_type_to_string(wan_type));
 
     if (DEBUG) {
-        printf(" Timestamp: %d\n", (int32_t)ntohl(dsl_status->timestamp));
+        printf(" Timestamp: %u\n", ntohl(dsl_status->timestamp));
     }
 
     if (DEBUG || wan_type == VDSL || wan_type == GFAST) {
