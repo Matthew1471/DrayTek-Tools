@@ -195,13 +195,13 @@ static void print_dsl_status(const struct DslStatus *dsl_status) {
     }
 
     if (DEBUG || wan_type == VDSL || wan_type == GFAST) {
-        printf(" VDSL SNR Upload: %d\n", (int32_t)ntohl(dsl_status->vdsl_snr_upload));
-        printf(" VDSL SNR Download: %d\n", (int32_t)ntohl(dsl_status->vdsl_snr_download));
+        printf(" VDSL SNR Upload: %d dB\n", (int32_t)ntohl(dsl_status->vdsl_snr_upload));
+        printf(" VDSL SNR Download: %d dB\n", (int32_t)ntohl(dsl_status->vdsl_snr_download));
     }
 
     if (DEBUG || wan_type == ADSL) {
-        printf(" ADSL Loop Attenuation: %d\n", (int32_t)ntohl(dsl_status->adsl_loop_att));
-        printf(" ADSL SNR Margin: %d\n", (int32_t)ntohl(dsl_status->adsl_snr_margin));
+        printf(" ADSL Loop Attenuation: %d dB\n", (int32_t)ntohl(dsl_status->adsl_loop_att));
+        printf(" ADSL SNR Margin: %d dB\n", (int32_t)ntohl(dsl_status->adsl_snr_margin));
     }
 
     // These could contain non-printable characters.
